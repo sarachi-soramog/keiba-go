@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>指数予想アプリ（1〜3位・1〜5位・1着数 相関度重み計算版）</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --text: #1e293b;
+    --muted: #64748b;
+    --accent: #0f766e;
+    --accent-soft: #f0fdfa;
+    --border: #e2e8f0;
+    --rank1: #fef3c7;
+    --rank2: #f1f5f9;
+    --rank3: #ffedd5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+  header .sub {
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .container {
+    max-width: 1280px;
+    margin: 18px auto;
+    padding: 0 16px 40px;
+    display: grid;
+    gap: 16px;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .panel-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin: 0 0 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .import-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 14px;
+  }
+  .corr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px;
+  }
+  .corr-card {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .corr-card-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .computed-weight {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid #99f6e4;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .input-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+    font-size: 0.79rem;
+  }
+  .input-row input[type="number"] {
+    width: 64px;
+    padding: 3px 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    text-align: right;
+    font-size: 0.84rem;
+    background: #fff;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  label.inline {
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  select, button {
+    font-family: inherit;
+    font-size: 0.84rem;
+    padding: 6px 11px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: var(--text);
+    cursor: pointer;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button:hover { background: #f1f5f9; }
+  button.primary:hover { background: #0d645d; }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+  }
+  th, td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+    white-space: nowrap;
+  }
+  th:nth-child(1), td:nth-child(1),
+  th:nth-child(2), td:nth-child(2),
+  th:nth-child(3), td:nth-child(3),
+  th:nth-child(4), td:nth-child(4) {
+    text-align: left;
+  }
+  th {
+    background: #f8fafc;
+    font-weight: 700;
+    color: #334155;
+    position: sticky;
+    top: 0;
+  }
+  tr.top1 { background: var(--rank1); font-weight: 700; }
+  tr.top2 { background: var(--rank2); font-weight: 600; }
+  tr.top3 { background: var(--rank3); font-weight: 600; }
+  tr.excluded { opacity: 0.48; }
+  .mark {
+    display: inline-block;
+    min-width: 22px;
+    text-align: center;
+    font-weight: 700;
+    color: #b91c1c;
+  }
+  .top-badge {
+    font-size: 0.72rem;
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .score-bar-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 110px;
+    justify-content: flex-end;
+  }
+  .score-bar {
+    width: 56px;
+    height: 7px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .score-bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+  }
+  textarea {
+    width: 100%;
+    height: 120px;
+    margin-top: 6px;
+    padding: 9px;
+    font-family: monospace;
+    font-size: 0.8rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+  }
+  .hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 6px;
+  }
+  .parse-msg {
+    font-size: 0.84rem;
+    color: var(--accent);
+    font-weight: 600;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>指数予想アプリ（1〜3位・1〜5位・1着数 相関度重み計算版）</h1>
+    <div class="sub">各指数の「1〜3位好走数」「1〜5位好走数」「1着数」から重みと上位圏加点を自動計算</div>
+  </div>
+  <div class="sub" id="statusText">登録 24頭 / 評価ライン 18頭</div>
+</header>
+
+<div class="container">
+  <!-- データ取込パネル -->
+  <section class="panel">
+    <div class="panel-title">
+      <span>ページデータのコピペ取込（1セル1行改行対応）</span>
+      <button type="button" id="restoreDefaultBtn">阪神JF（2026）初期データに戻す</button>
+    </div>
+
+    <div class="import-grid">
+      <div>
+        <div style="font-weight:700; font-size:0.88rem;">① 指数一覧比較の貼り付け</div>
+        <textarea id="indexPasteInput" placeholder="1行にまとまっていても、1セルずつ改行されていてもOKです。"></textarea>
+        <div class="toolbar" style="border-top:none; padding-top:4px; margin-top:4px;">
+          <button type="button" class="primary" id="applyIndexPasteBtn">指数一覧比較を取り込む</button>
+        </div>
+        <div class="parse-msg" id="indexParseMsg"></div>
+      </div>
+
+      <div>
+        <div style="font-weight:700; font-size:0.88rem;">② 各指数の相関度チェックの貼り付け</div>
+        <textarea id="corrPasteInput" placeholder="「１着」「３着内」などの表をコピーして貼り付け（数値が1行ずつ改行されていてもOK）。"></textarea>
+        <div class="toolbar" style="border-top:none; padding-top:4px; margin-top:4px;">
+          <button type="button" class="primary" id="applyCorrPasteBtn">相関度チェックを取り込む</button>
+          <button type="button" id="loadHanshinCorrBtn">阪神JF参考値に戻す</button>
+        </div>
+        <div class="parse-msg" id="corrParseMsg"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 相関度入力＆重み自動算出パネル -->
+  <section class="panel">
+    <div class="panel-title">
+      <span>相関度チェック数値入力（1〜3位・1〜5位・1着数）＆重み</span>
+      <label class="inline">
+        重み反映モード:
+        <select id="weightMode">
+          <option value="auto" selected>相関度入力から自動計算</option>
+          <option value="manual">スライダー手動微調整</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="corr-grid" id="corrCards"></div>
+
+    <div class="toolbar">
+      <label class="inline">
+        1〜3位好走数の重視度:
+        <select id="top3Factor">
+          <option value="0.12">控えめ（×0.12）</option>
+          <option value="0.20" selected>標準（×0.20）</option>
+          <option value="0.35">高め（×0.35）</option>
+        </select>
+      </label>
+      <label class="inline">
+        1着数の重視度:
+        <select id="winFactor">
+          <option value="0.15">控えめ（×0.15）</option>
+          <option value="0.25" selected>標準（×0.25）</option>
+          <option value="0.40">高め（×0.40）</option>
+        </select>
+      </label>
+      <label class="inline">
+        上位圏（1〜3位/1〜5位）加点:
+        <select id="rankBonusMode">
+          <option value="tiered" selected>あり（1〜3位厚め＋1〜5位）</option>
+          <option value="top5only">1〜5位圏内のみ加点</option>
+          <option value="none">なし（重みのみで計算）</option>
+        </select>
+      </label>
+      <label class="inline">
+        評価ライン:
+        <select id="gateLimit">
+          <option value="18" selected>18頭（フルゲート想定）</option>
+          <option value="24">全24頭</option>
+          <option value="16">16頭</option>
+        </select>
+      </label>
+      <label class="inline">
+        並び順:
+        <select id="sortMode">
+          <option value="score" selected>予想スコア順</option>
+          <option value="tsa">TSA値順</option>
+          <option value="nsa">NSA値順</option>
+          <option value="ag">AG値順</option>
+          <option value="sp">SP値順</option>
+          <option value="sa">SA値順</option>
+          <option value="num">仮番順</option>
+        </select>
+      </label>
+    </div>
+    <div class="hint">※自動重み計算：重み = 0.4 + (1〜3位好走数 × 1〜3位重視度) + (1〜5位好走数 × 0.06) + (1着数 × 1着重視度)（0.2〜3.5の範囲に自動反映）。</div>
+  </section>
+
+  <!-- 予想ランキング表 -->
+  <section class="panel">
+    <div class="panel-title">
+      <span id="raceTitle">予想ランキング（阪神JF 2026・1〜3位＆1〜5位相関度反映）</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>順位</th>
+            <th>印</th>
+            <th>仮番</th>
+            <th>馬名</th>
+            <th>TSA値</th>
+            <th>NSA値</th>
+            <th>SP値</th>
+            <th>AG値</th>
+            <th>SA値</th>
+            <th>S値</th>
+            <th>A値</th>
+            <th>上位圏（1〜3位/1〜5位）</th>
+            <th>予想スコア</th>
+          </tr>
+        </thead>
+        <tbody id="rankingBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+const METRICS = [
+  { key: "tsa", label: "TSA値", top3: 13, top5: 19, wins: 8 },
+  { key: "nsa", label: "NSA値", top3: 12, top5: 19, wins: 7 },
+  { key: "ag",  label: "AG値",  top3: 12, top5: 17, wins: 6 },
+  { key: "sp",  label: "SP値",  top3: 10, top5: 16, wins: 6 },
+  { key: "sa",  label: "SA値",  top3: 11, top5: 16, wins: 6 },
+  { key: "s",   label: "S値",   top3: 8,  top5: 15, wins: 6 },
+  { key: "a",   label: "A値",   top3: 10, top5: 16, wins: 5 }
+];
+
+const DEFAULT_HORSES = [
+  { num: 31, name: "イモージェン",       sp: 56,  ag: 46,  s: 53, a: 63, sa: 117, tsa: 80,  nsa: 116 },
+  { num: 32, name: "コスモハナミズキ",   sp: 27,  ag: 15,  s: 49, a: 56, sa: 105, tsa: 63,  nsa: 105 },
+  { num: 33, name: "サルーミアモール",   sp: 0,   ag: 70,  s: 40, a: 61, sa: 102, tsa: 75,  nsa: 104 },
+  { num: 34, name: "シティオブドリーム", sp: 0,   ag: 50,  s: 43, a: 61, sa: 114, tsa: 77,  nsa: 107 },
+  { num: 35, name: "シルバーウィル",     sp: 2,   ag: 6,   s: 47, a: 61, sa: 108, tsa: 83,  nsa: 107 },
+  { num: 36, name: "ジーティーマイカ",   sp: 100, ag: 93,  s: 63, a: 71, sa: 135, tsa: 102, nsa: 134 },
+  { num: 37, name: "セーニョレガーレ",   sp: 13,  ag: 23,  s: 47, a: 55, sa: 108, tsa: 79,  nsa: 107 },
+  { num: 38, name: "タプティ",           sp: 7,   ag: 22,  s: 46, a: 53, sa: 100, tsa: 62,  nsa: 98  },
+  { num: 39, name: "タンタフェリチア",   sp: 0,   ag: 59,  s: 46, a: 58, sa: 105, tsa: 78,  nsa: 104 },
+  { num: 40, name: "ティアラード",       sp: 4,   ag: 19,  s: 48, a: 56, sa: 104, tsa: 78,  nsa: 105 },
+  { num: 41, name: "テンタシオン",       sp: 0,   ag: 69,  s: 33, a: 64, sa: 97,  tsa: 74,  nsa: 97  },
+  { num: 42, name: "ビップヴィーナス",   sp: 43,  ag: 10,  s: 53, a: 58, sa: 111, tsa: 80,  nsa: 113 },
+  { num: 43, name: "フェリチタ",         sp: 56,  ag: 40,  s: 52, a: 62, sa: 115, tsa: 82,  nsa: 116 },
+  { num: 44, name: "プリンキピッサ",     sp: 64,  ag: 53,  s: 51, a: 60, sa: 106, tsa: 74,  nsa: 109 },
+  { num: 45, name: "プルヴィナル",       sp: 0,   ag: 45,  s: 47, a: 61, sa: 108, tsa: 81,  nsa: 108 },
+  { num: 46, name: "ラプチュラス",       sp: 0,   ag: 13,  s: 41, a: 58, sa: 100, tsa: 75,  nsa: 101 },
+  { num: 47, name: "ラムラベイ",         sp: 88,  ag: 63,  s: 56, a: 64, sa: 120, tsa: 87,  nsa: 118 },
+  { num: 48, name: "リサナウト",         sp: 0,   ag: 13,  s: 48, a: 62, sa: 110, tsa: 82,  nsa: 106 },
+  { num: 49, name: "ルミナレーヌ",       sp: 26,  ag: 5,   s: 58, a: 61, sa: 120, tsa: 85,  nsa: 120 },
+  { num: 50, name: "ルークウォーム",     sp: 48,  ag: 65,  s: 58, a: 67, sa: 125, tsa: 93,  nsa: 125 },
+  { num: 51, name: "ルージュセレーノ",   sp: 38,  ag: 16,  s: 61, a: 55, sa: 117, tsa: 90,  nsa: 117 },
+  { num: 52, name: "レイクイーン",       sp: 60,  ag: 40,  s: 46, a: 59, sa: 111, tsa: 81,  nsa: 113 },
+  { num: 53, name: "ローズサルーテ",     sp: 0,   ag: 25,  s: 45, a: 59, sa: 105, tsa: 76,  nsa: 105 },
+  { num: 54, name: "ワンダフルワールド", sp: 0,   ag: 100, s: 43, a: 62, sa: 105, tsa: 77,  nsa: 105 }
+];
+
+let horses = structuredClone(DEFAULT_HORSES);
+const corrInputs = {};
+for (const m of METRICS) {
+  corrInputs[m.key] = { top3: m.top3, top5: m.top5, wins: m.wins, manualWeight: 1.0 };
+}
+
+const els = {
+  indexPasteInput: document.getElementById("indexPasteInput"),
+  corrPasteInput: document.getElementById("corrPasteInput"),
+  applyIndexPasteBtn: document.getElementById("applyIndexPasteBtn"),
+  applyCorrPasteBtn: document.getElementById("applyCorrPasteBtn"),
+  indexParseMsg: document.getElementById("indexParseMsg"),
+  corrParseMsg: document.getElementById("corrParseMsg"),
+  restoreDefaultBtn: document.getElementById("restoreDefaultBtn"),
+  loadHanshinCorrBtn: document.getElementById("loadHanshinCorrBtn"),
+  corrCards: document.getElementById("corrCards"),
+  weightMode: document.getElementById("weightMode"),
+  top3Factor: document.getElementById("top3Factor"),
+  winFactor: document.getElementById("winFactor"),
+  rankBonusMode: document.getElementById("rankBonusMode"),
+  gateLimit: document.getElementById("gateLimit"),
+  sortMode: document.getElementById("sortMode"),
+  rankingBody: document.getElementById("rankingBody"),
+  statusText: document.getElementById("statusText"),
+  raceTitle: document.getElementById("raceTitle")
+};
+
+function buildCorrCards() {
+  els.corrCards.innerHTML = METRICS.map(m => `
+    <div class="corr-card">
+      <div class="corr-card-title">
+        <span>${m.label}</span>
+        <span class="computed-weight" id="wBadge_${m.key}">重み 1.0</span>
+      </div>
+      <div class="input-row">
+        <label for="top3_${m.key}">1〜3位好走数</label>
+        <input type="number" id="top3_${m.key}" min="0" max="99" step="1" value="${corrInputs[m.key].top3}">
+      </div>
+      <div class="input-row">
+        <label for="top5_${m.key}">1〜5位好走数</label>
+        <input type="number" id="top5_${m.key}" min="0" max="99" step="1" value="${corrInputs[m.key].top5}">
+      </div>
+      <div class="input-row">
+        <label for="wins_${m.key}">1着数</label>
+        <input type="number" id="wins_${m.key}" min="0" max="99" step="1" value="${corrInputs[m.key].wins}">
+      </div>
+      <input type="range" id="slider_${m.key}" min="0.2" max="3.5" step="0.1" value="${corrInputs[m.key].manualWeight}">
+    </div>
+  `).join("");
+
+  for (const m of METRICS) {
+    const top3El = document.getElementById(`top3_${m.key}`);
+    const top5El = document.getElementById(`top5_${m.key}`);
+    const winsEl = document.getElementById(`wins_${m.key}`);
+    const sliderEl = document.getElementById(`slider_${m.key}`);
+
+    const onNumChange = () => {
+      corrInputs[m.key].top3 = Math.max(0, Number(top3El.value) || 0);
+      corrInputs[m.key].top5 = Math.max(0, Number(top5El.value) || 0);
+      corrInputs[m.key].wins = Math.max(0, Number(winsEl.value) || 0);
+      if (els.weightMode.value === "auto") syncAutoWeightsToSliders();
+      render();
+    };
+
+    top3El.addEventListener("input", onNumChange);
+    top5El.addEventListener("input", onNumChange);
+    winsEl.addEventListener("input", onNumChange);
+
+    sliderEl.addEventListener("input", () => {
+      els.weightMode.value = "manual";
+      corrInputs[m.key].manualWeight = Number(sliderEl.value);
+      render();
+    });
+  }
+}
+
+function calcAutoWeights() {
+  const t3f = parseFloat(els.top3Factor.value) || 0.20;
+  const wf  = parseFloat(els.winFactor.value) || 0.25;
+  const weights = {};
+  for (const m of METRICS) {
+    const { top3, top5, wins } = corrInputs[m.key];
+    const raw = 0.4 + top3 * t3f + top5 * 0.06 + wins * wf;
+    const clamped = Math.max(0.2, Math.min(3.5, raw));
+    weights[m.key] = Math.round(clamped * 10) / 10;
+  }
+  return weights;
+}
+
+function syncAutoWeightsToSliders() {
+  const autoW = calcAutoWeights();
+  for (const m of METRICS) {
+    corrInputs[m.key].manualWeight = autoW[m.key];
+    const sliderEl = document.getElementById(`slider_${m.key}`);
+    if (sliderEl) sliderEl.value = autoW[m.key];
+  }
+}
+
+function getActiveWeights() {
+  if (els.weightMode.value === "auto") return calcAutoWeights();
+  const w = {};
+  for (const m of METRICS) w[m.key] = corrInputs[m.key].manualWeight;
+  return w;
+}
+
+function isHeaderOrNoiseLine(line) {
+  return /^(レース|レース前の指数|指数一覧比較|各指数の相関度チェック|各指数|順位|着順|馬番|枠番|馬名|人気|SP値|AG値|S値|A値|SA値|TSA値|NSA値|１着|２着内|３着内|1着|2着内|3着内|[-|]+$)/.test(line);
+}
+
+function isAgeSexLine(line) {
+  return /^\d{1,2}\s*(牡|牝|セ)$/.test(line);
+}
+
+function looksLikeHorseName(line) {
+  if (!line || isHeaderOrNoiseLine(line) || isAgeSexLine(line)) return false;
+  if (/^-?\d+(\.\d+)?%?$/.test(line)) return false;
+  return /^[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF・ーA-Za-z0-9\s]{2,}$/.test(line);
+}
+
+function parseIndexComparisonText(text) {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const parsed = [];
+
+  const multiCellLines = lines.filter(l => {
+    const nums = [...l.matchAll(/-?\d+(?:\.\d+)?/g)];
+    return nums.length >= 7 && !isHeaderOrNoiseLine(l);
+  });
+
+  if (multiCellLines.length >= 3) {
+    multiCellLines.forEach((line, i) => {
+      const nums = [...line.matchAll(/-?\d+(?:\.\d+)?/g)].map(m => Number(m[0]));
+      let num = 31 + i;
+      let rest = nums;
+      if (nums.length >= 8 && nums[0] >= 1 && nums[0] <= 99) {
+        num = nums[0];
+        rest = nums.slice(1);
+      }
+      const [sp, ag, s, a, sa, tsa, nsa] = rest.slice(-7);
+      const nameMatch = line.match(/[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF・ーA-Za-z0-9\s]{2,}/);
+      let name = `馬${num}`;
+      if (nameMatch) {
+        name = nameMatch[0]
+          .replace(/\s*\d+\s*(牡|牝|セ)\s*$/, "")
+          .replace(/^\d+\s*/, "")
+          .trim() || `馬${num}`;
+      }
+      parsed.push({ num, name, sp, ag, s, a, sa, tsa, nsa });
+    });
+    return parsed;
+  }
+
+  const entries = [];
+  let current = null;
+  let pendingNum = null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isHeaderOrNoiseLine(line)) continue;
+
+    if (/^\d{1,2}$/.test(line) && (!current || current.nums.length >= 7)) {
+      pendingNum = Number(line);
+      continue;
+    }
+
+    if (isAgeSexLine(line)) continue;
+
+    if (looksLikeHorseName(line) && (!current || current.nums.length >= 7)) {
+      if (current && current.nums.length >= 5) entries.push(current);
+      current = {
+        num: pendingNum ?? (31 + entries.length),
+        name: line.replace(/\s*\d+\s*(牡|牝|セ)\s*$/, "").trim(),
+        nums: []
+      };
+      pendingNum = null;
+      continue;
+    }
+
+    const lineNums = [...line.matchAll(/-?\d+(?:\.\d+)?/g)].map(m => Number(m[0]));
+    if (lineNums.length > 0 && current) {
+      current.nums.push(...lineNums);
+    }
+  }
+
+  if (current && current.nums.length >= 5) entries.push(current);
+
+  for (const e of entries) {
+    const n = e.nums;
+    let sp = 0, ag = 0, s = 0, a = 0, sa = 100, tsa = 75, nsa = 105;
+    if (n.length >= 7) {
+      [sp, ag, s, a, sa, tsa, nsa] = n.slice(-7);
+    } else if (n.length === 6) {
+      [sp, ag, s, sa, tsa, nsa] = n;
+      a = Math.round((s + sa) / 2);
+    } else if (n.length === 5) {
+      [sp, ag, sa, tsa, nsa] = n;
+      s = ag;
+      a = sa;
+    }
+    parsed.push({ num: e.num, name: e.name, sp, ag, s, a, sa, tsa, nsa });
+  }
+
+  return parsed;
+}
+
+function parseCorrelationText(text) {
+  const order = ["sp", "ag", "s", "a", "sa", "tsa", "nsa"];
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let winsArr = null;
+  let top3Arr = null;
+  let top5Arr = null;
+
+  for (const line of lines) {
+    const nums = [...line.matchAll(/\d+/g)].map(m => Number(m[0]));
+    if (nums.length >= 7) {
+      const sliced = nums.slice(-7);
+      if (/１着|1着/.test(line)) winsArr = sliced;
+      else if (/２着内|2着内|１〜３|1〜3|1-3/.test(line)) top3Arr = sliced;
+      else if (/３着内|3着内|１〜５|1〜5|1-5/.test(line)) top5Arr = sliced;
+    }
+  }
+
+  if (!winsArr || !top5Arr || !top3Arr) {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const collect7 = (startIdx) => {
+        const arr = [];
+        for (let j = startIdx; j < lines.length && arr.length < 7; j++) {
+          if (/^\d+$/.test(lines[j])) arr.push(Number(lines[j]));
+          else if (/^(１着|２着内|３着内|1着|2着内|3着内)$/.test(lines[j])) break;
+        }
+        return arr.length === 7 ? arr : null;
+      };
+      if (/^(１着|1着)$/.test(line) && !winsArr) winsArr = collect7(i + 1);
+      if (/^(２着内|2着内)$/.test(line) && !top3Arr) top3Arr = collect7(i + 1);
+      if (/^(３着内|3着内)$/.test(line) && !top5Arr) top5Arr = collect7(i + 1);
+    }
+  }
+
+  if (!winsArr && !top3Arr && !top5Arr) return null;
+
+  const updated = {};
+  order.forEach((key, idx) => {
+    const wVal = winsArr ? winsArr[idx] : corrInputs[key].wins;
+    const t5Val = top5Arr ? top5Arr[idx] : corrInputs[key].top5;
+    const t3Val = top3Arr ? top3Arr[idx] : Math.min(t5Val, corrInputs[key].top3);
+    updated[key] = { wins: wVal, top3: t3Val, top5: t5Val };
+  });
+  return updated;
+}
+
+function calcStats(list, key) {
+  const vals = list.map(h => h[key]);
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const variance = vals.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / vals.length;
+  const sd = Math.sqrt(variance) || 1;
+  return { mean, sd };
+}
+
+function getRankMap(list, key) {
+  const sorted = [...list].sort((a, b) => b[key] - a[key]);
+  const map = new Map();
+  sorted.forEach((h, i) => {
+    if (i > 0 && sorted[i - 1][key] === h[key]) {
+      map.set(h.num, map.get(sorted[i - 1].num));
+    } else {
+      map.set(h.num, i + 1);
+    }
+  });
+  return map;
+}
+
+function render() {
+  const weights = getActiveWeights();
+  for (const m of METRICS) {
+    const badge = document.getElementById(`wBadge_${m.key}`);
+    if (badge) badge.textContent = `重み ${weights[m.key].toFixed(1)}`;
+  }
+
+  const wSum = Object.values(weights).reduce((a, b) => a + b, 0) || 1;
+  const stats = {};
+  const rankMaps = {};
+  for (const m of METRICS) {
+    stats[m.key] = calcStats(horses, m.key);
+    rankMaps[m.key] = getRankMap(horses, m.key);
+  }
+
+  const bonusMode = els.rankBonusMode.value;
+
+  const scored = horses.map(h => {
+    let weightedZ = 0;
+    let bonusPts = 0;
+    const inTop3Names = [];
+    const inTop5Names = [];
+
+    for (const m of METRICS) {
+      const k = m.key;
+      const z = (h[k] - stats[k].mean) / stats[k].sd;
+      weightedZ += z * weights[k];
+      const r = rankMaps[k].get(h.num);
+      const shortName = m.label.replace("値", "");
+
+      if (r <= 3) {
+        inTop3Names.push(shortName);
+      }
+      if (r <= 5) {
+        inTop5Names.push(shortName);
+      }
+
+      if (bonusMode === "tiered") {
+        if (r <= 3) {
+          bonusPts += weights[k] * (0.6 + corrInputs[k].top3 * 0.04);
+        } else if (r <= 5) {
+          bonusPts += weights[k] * (0.3 + corrInputs[k].top5 * 0.02);
+        }
+      } else if (bonusMode === "top5only") {
+        if (r <= 5) {
+          bonusPts += weights[k] * 0.6;
+        }
+      }
+    }
+
+    const baseScore = 50 + (weightedZ / wSum) * 10;
+    const finalScore = baseScore + bonusPts;
+    return { ...h, score: finalScore, inTop3Names, inTop5Names };
+  });
+
+  const byScore = [...scored].sort((a, b) => b.score - a.score);
+  const marks = ["◎", "〇", "▲", "△", "☆"];
+  const scoreMap = new Map(byScore.map((h, idx) => [h.num, { rank: idx + 1, mark: marks[idx] || "" }]));
+
+  const sortMode = els.sortMode.value;
+  const displayList = [...scored].sort((a, b) => {
+    if (sortMode === "score") return b.score - a.score;
+    if (sortMode === "num") return a.num - b.num;
+    return b[sortMode] - a[sortMode];
+  });
+
+  const maxScore = Math.max(...scored.map(h => h.score), 60);
+  const minScore = Math.min(...scored.map(h => h.score), 40);
+  const span = Math.max(maxScore - minScore, 1);
+  const limit = parseInt(els.gateLimit.value, 10);
+
+  els.statusText.textContent = `登録 ${horses.length}頭 / 評価ライン ${limit}頭`;
+
+  els.rankingBody.innerHTML = displayList.map(h => {
+    const info = scoreMap.get(h.num);
+    const pct = Math.max(6, Math.min(100, Math.round(((h.score - minScore) / span) * 100)));
+    const isExcluded = info.rank > limit;
+    const rowClass = info.rank === 1 ? "top1" : info.rank === 2 ? "top2" : info.rank === 3 ? "top3" : isExcluded ? "excluded" : "";
+
+    const top3Part = h.inTop3Names.length > 0 ? `3位内:${h.inTop3Names.join("/")}` : "";
+    const top5Part = h.inTop5Names.length > 0 ? `5位内:${h.inTop5Names.join("/")}` : "";
+    const badgeLabel = [top3Part, top5Part].filter(Boolean).join(" / ");
+    const topCell = badgeLabel ? `<span class="top-badge">${badgeLabel}</span>` : "-";
+
+    return `
+      <tr class="${rowClass}">
+        <td>${info.rank}位</td>
+        <td><span class="mark">${info.mark}</span></td>
+        <td>${h.num}</td>
+        <td>${escapeHtml(h.name)}</td>
+        <td><strong>${h.tsa}</strong></td>
+        <td><strong>${h.nsa}</strong></td>
+        <td>${h.sp}</td>
+        <td>${h.ag}</td>
+        <td>${h.sa}</td>
+        <td>${h.s}</td>
+        <td>${h.a}</td>
+        <td style="text-align:left;">${topCell}</td>
+        <td>
+          <div class="score-bar-wrap">
+            <div class="score-bar"><span style="width:${pct}%"></span></div>
+            <span>${h.score.toFixed(1)}</span>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+els.applyIndexPasteBtn.addEventListener("click", () => {
+  const parsed = parseIndexComparisonText(els.indexPasteInput.value);
+  if (parsed.length === 0) {
+    els.indexParseMsg.textContent = "指数一覧比較のデータを抽出できませんでした。貼り付け内容を確認してください。";
+    return;
+  }
+  horses = parsed;
+  els.raceTitle.textContent = `予想ランキング（指数一覧比較 ${parsed.length}頭を取り込み）`;
+  els.indexParseMsg.textContent = `${parsed.length}頭分の指数一覧比較データを取り込みました。`;
+  render();
+});
+
+els.applyCorrPasteBtn.addEventListener("click", () => {
+  const parsed = parseCorrelationText(els.corrPasteInput.value);
+  if (!parsed) {
+    els.corrParseMsg.textContent = "相関度チェックの数値を抽出できませんでした。下のカード入力欄を直接編集することもできます。";
+    return;
+  }
+  for (const [k, vals] of Object.entries(parsed)) {
+    corrInputs[k].top3 = vals.top3;
+    corrInputs[k].top5 = vals.top5;
+    corrInputs[k].wins = vals.wins;
+    document.getElementById(`top3_${k}`).value = vals.top3;
+    document.getElementById(`top5_${k}`).value = vals.top5;
+    document.getElementById(`wins_${k}`).value = vals.wins;
+  }
+  els.weightMode.value = "auto";
+  syncAutoWeightsToSliders();
+  els.corrParseMsg.textContent = "相関度チェックの数値を反映し、重みを自動再計算しました。";
+  render();
+});
+
+els.loadHanshinCorrBtn.addEventListener("click", () => {
+  for (const m of METRICS) {
+    corrInputs[m.key].top3 = m.top3;
+    corrInputs[m.key].top5 = m.top5;
+    corrInputs[m.key].wins = m.wins;
+    document.getElementById(`top3_${m.key}`).value = m.top3;
+    document.getElementById(`top5_${m.key}`).value = m.top5;
+    document.getElementById(`wins_${m.key}`).value = m.wins;
+  }
+  els.weightMode.value = "auto";
+  syncAutoWeightsToSliders();
+  els.corrParseMsg.textContent = "阪神JF参考値をセットしました。";
+  render();
+});
+
+els.restoreDefaultBtn.addEventListener("click", () => {
+  horses = structuredClone(DEFAULT_HORSES);
+  els.indexPasteInput.value = "";
+  els.corrPasteInput.value = "";
+  els.indexParseMsg.textContent = "";
+  els.corrParseMsg.textContent = "";
+  els.raceTitle.textContent = "予想ランキング（阪神JF 2026・1〜3位＆1〜5位相関度反映）";
+  render();
+});
+
+[els.weightMode, els.top3Factor, els.winFactor, els.rankBonusMode, els.gateLimit, els.sortMode].forEach(el => {
+  el.addEventListener("change", () => {
+    if (els.weightMode.value === "auto") syncAutoWeightsToSliders();
+    render();
+  });
+});
+
+buildCorrCards();
+syncAutoWeightsToSliders();
+render();
+</script>
+</body>
+</html>
